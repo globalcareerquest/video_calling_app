@@ -1,0 +1,261 @@
+version: '3.9'
+
+# Scalable Video Calling System - Docker Compose Configuration
+# Production-ready multi-service orchestration
+
+services:
+  # =========================================================================
+  # Main Application Service
+  # =========================================================================
+  app:
+    container_name: video-calling-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: scalable-video-calling:latest
+    
+    ports:
+      - "${SERVER_PORT:-8000}:8000"    # Main application port
+      - "${METRICS_PORT:-8888}:8888"   # Metrics port
+    
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8000
+      - NUM_WORKERS=${NUM_WORKERS:-4}
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE=/app/logs/system.log
+      - LOG_COLORS=false
+      
+      # Metrics
+      - ENABLE_METRICS=${ENABLE_METRICS:-true}
+      - METRICS_HOST=0.0.0.0
+      - METRICS_PORT=8888
+      - METRICS_APP_NAME=scalable-video-calling
+      
+      # Redis
+      - REDIS_URL=redis://redis:6379
+      - REDIS_DB=0
+      - REDIS_POOL_SIZE=10
+      
+      # Database
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/video_calling
+      - DATABASE_ENABLED=${DATABASE_ENABLED:-false}
+      
+      # Security
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-in-production}
+      - JWT_TOKEN_EXPIRY=${JWT_TOKEN_EXPIRY:-3600}
+      - API_AUTH_ENABLED=${API_AUTH_ENABLED:-true}
+      - RATE_LIMIT_REQUESTS_PER_MINUTE=${RATE_LIMIT_REQUESTS_PER_MINUTE:-60}
+      
+      # Network
+      - BANDWIDTH_ESTIMATOR_ENABLED=true
+      - BANDWIDTH_PROBE_INTERVAL_MS=500
+      - NETWORK_MONITOR_ENABLED=true
+      - NETWORK_MONITOR_INTERVAL_MS=100
+      
+      # Media
+      - DEFAULT_VIDEO_RESOLUTION=1280x720
+      - DEFAULT_VIDEO_FRAMERATE=30
+      - DEFAULT_AUDIO_BITRATE=64000
+      - DEFAULT_VIDEO_BITRATE=2500000
+      - ENABLE_AUDIO=true
+      - ENABLE_VIDEO=true
+      - ENABLE_SCREEN_SHARING=true
+      
+      # Signaling
+      - SIGNALING_TYPE=websocket
+      - SFU_ENABLED=true
+      - SFU_THRESHOLD=3
+      - MAX_ROOM_PARTICIPANTS=50
+      
+      # Load Balancer
+      - LOAD_BALANCER_ENABLED=true
+      - LOAD_BALANCER_ALGORITHM=health_based
+      - HEALTH_CHECK_INTERVAL=10
+      - UNHEALTHY_THRESHOLD=3
+    
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+    
+    networks:
+      - video-calling-network
+    
+    restart: unless-stopped
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # =========================================================================
+  # Redis Service (for session/state management)
+  # =========================================================================
+  redis:
+    container_name: video-calling-redis
+    image: redis:7-alpine
+    
+    command: redis-server --appendonly yes
+    
+    volumes:
+      - redis-data:/data
+    
+    networks:
+      - video-calling-network
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # =========================================================================
+  # PostgreSQL Database (optional, for persistent storage)
+  # =========================================================================
+  postgres:
+    container_name: video-calling-postgres
+    image: postgres:15-alpine
+    
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=video_calling
+      - POSTGRES_INITDB_ARGS=--encoding=UTF8 --locale=C
+    
+    ports:
+      - "5432:5432"
+    
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    
+    networks:
+      - video-calling-network
+    
+    restart: unless-stopped
+    
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+  # =========================================================================
+  # Prometheus Monitoring (optional, for metrics collection)
+  # =========================================================================
+  prometheus:
+    container_name: video-calling-prometheus
+    image: prom/prometheus:latest
+    
+    ports:
+      - "9090:9090"
+    
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+    
+    networks:
+      - video-calling-network
+    
+    restart: unless-stopped
+    
+    depends_on:
+      - app
+    
+    profiles:
+      - monitoring
+
+  # =========================================================================
+  # Grafana Dashboards (optional, for visualization)
+  # =========================================================================
+  grafana:
+    container_name: video-calling-grafana
+    image: grafana/grafana:latest
+    
+    ports:
+      - "3000:3000"
+    
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=
+    
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning
+    
+    networks:
+      - video-calling-network
+    
+    restart: unless-stopped
+    
+    depends_on:
+      - prometheus
+    
+    profiles:
+      - monitoring
+
+volumes:
+  redis-data:
+    driver: local
+  postgres-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
+
+networks:
+  video-calling-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16

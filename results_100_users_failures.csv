@@ -1,0 +1,10 @@
+Method,Name,Error,Occurrences
+POST,/api/signal [POST],CatchResponseError('Signal failed: 404'),475
+GET,/metrics,CatchResponseError('Metrics failed: 404'),497
+POST,/api/signal,HTTPError('404 Client Error: NOT FOUND for url: /api/signal'),1808
+GET,/metrics,HTTPError('404 Client Error: NOT FOUND for url: /metrics'),643
+GET,/api/rooms/{room_id}/status [GET],CatchResponseError('Status check failed: 404'),472
+POST,/api/bandwidth/estimate,HTTPError('404 Client Error: NOT FOUND for url: /api/bandwidth/estimate'),3001
+POST,/api/rooms,HTTPError('404 Client Error: NOT FOUND for url: /api/rooms'),3101
+POST,/api/rooms/join [POST],CatchResponseError('Join failed: 404'),944
+POST,/api/rooms [POST],CatchResponseError('Room creation failed: 404'),948

@@ -1,0 +1,35 @@
+PROJECT STRUCTURE:
+video_call_system/
+├── main.py                          # Entry point & orchestration
+├── config.py                        # Configuration management
+├── requirements.txt                 # Dependencies
+│
+├── core/
+│   ├── __init__.py
+│   ├── connection.py               # WebRTC/WebSocket connection
+│   ├── quality_engine.py           # Adaptive quality control
+│   └── sync_controller.py          # Audio-video synchronization
+│
+├── media/
+│   ├── __init__.py
+│   ├── audio_pipeline.py           # Audio processing (AEC, NS, AGC)
+│   ├── video_manager.py            # Video encode/decode
+│   └── capture.py                  # Device capture abstraction
+│
+├── network/
+│   ├── __init__.py
+│   ├── resilience.py               # Packet loss handling, FEC
+│   ├── bandwidth_estimator.py     # Network condition estimation
+│   └── jitter_buffer.py           # Packet reordering & smoothing
+│
+├── server/
+│   ├── __init__.py
+│   ├── signaling_server.py        # WebSocket signaling (Socket.IO)
+│   ├── sfu.py                     # Selective Forwarding Unit
+│   ├── redis_manager.py           # Redis for session state
+│   └── load_balancer.py           # Server instance coordination
+│
+└── utils/
+    ├── __init__.py
+    ├── metrics.py                  # Performance monitoring
+    └── logger.py                   # Structured logging
